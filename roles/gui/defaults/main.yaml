@@ -14,8 +14,12 @@ packages:
   - grim # grim and slurp for screenshot
   - slurp
   - atuin
-  - pulseaudio
-  - pulseaudio-bluetooth
+  # audio (PipeWire)
+  - pipewire
+  - pipewire-audio
+  - pipewire-pulse
+  - pipewire-alsa
+  - wireplumber
   - bluez
   - bluez-utils
   # I3 backup
@@ -25,7 +29,6 @@ packages:
   
   # else
   # - mako # disabled: replaced by quickshell notification daemon
-  - pipewire
   - polkit-kde-agent # if not used, remove start in hyprland config
   # quickshell / end-4 UI
   - quickshell

@@ -1,4 +1,13 @@
 ---
+- name: Remove legacy PulseAudio packages before installing PipeWire
+  become: true
+  pacman:
+    name:
+      - pulseaudio-bluetooth
+      - pulseaudio-alsa
+      - pulseaudio
+    state: absent
+
 - name: install gui packages
   become: true
   pacman:
