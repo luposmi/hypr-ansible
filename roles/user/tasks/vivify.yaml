@@ -1,0 +1,157 @@
+---
+- name: Install Vivify installer dependencies
+  become: true
+  ansible.builtin.pacman:
+    name:
+      - gzip
+      - tar
+    state: present
+
+- name: Install or update Vivify as {{ username }}
+  become: true
+  become_user: "{{ username }}"
+  environment:
+    HOME: "/home/{{ username }}"
+  block:
+    - name: Check Vivify platform support
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.architecture == "x86_64"
+        fail_msg: "Prebuilt Vivify Linux releases require x86_64 Linux."
+
+    - name: Create Vivify user directories
+      ansible.builtin.file:
+        path: "/home/{{ username }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - .local/bin
+        - .local/share
+
+    - name: Fetch latest Vivify release metadata
+      ansible.builtin.uri:
+        url: "{{ vivify_release_api_url }}"
+        return_content: true
+        headers:
+          Accept: application/vnd.github+json
+      register: vivify_latest_release
+      check_mode: false
+
+    - name: Parse latest Vivify release metadata
+      ansible.builtin.set_fact:
+        vivify_latest_tag: "{{ vivify_latest_release.json.tag_name | default('') }}"
+        vivify_linux_asset: >-
+          {{
+            vivify_latest_release.json.assets | default([])
+            | selectattr('name', 'equalto', vivify_linux_asset_name)
+            | list
+            | first
+            | default({})
+          }}
+
+    - name: Validate latest Vivify release asset
+      ansible.builtin.assert:
+        that:
+          - vivify_latest_tag | length > 0
+          - vivify_linux_asset.browser_download_url is defined
+        fail_msg: "Could not find {{ vivify_linux_asset_name }} in the latest Vivify GitHub release."
+
+    - name: Check installed Vivify files
+      ansible.builtin.stat:
+        path: "/home/{{ username }}/.local/share/vivify/{{ item }}"
+      register: vivify_installed_files
+      loop:
+        - .version
+        - viv
+        - vivify-server
+
+    - name: Read installed Vivify version
+      ansible.builtin.slurp:
+        src: "/home/{{ username }}/.local/share/vivify/.version"
+      register: vivify_version_file
+      when: (vivify_installed_files.results | selectattr('item', 'equalto', '.version') | list | first).stat.exists
+
+    - name: Determine whether Vivify needs to be installed or updated
+      ansible.builtin.set_fact:
+        vivify_needs_update: >-
+          {{
+            (vivify_installed_files.results | rejectattr('stat.exists') | list | length > 0)
+            or (
+              (
+                (vivify_version_file.content | b64decode | trim)
+                if (vivify_version_file is defined and vivify_version_file.content is defined)
+                else ''
+              ) != vivify_latest_tag
+            )
+          }}
+
+    - name: Download and install latest Vivify release
+      when: vivify_needs_update | bool
+      block:
+        - name: Remove stale Vivify staging directory
+          ansible.builtin.file:
+            path: "/home/{{ username }}/.local/share/vivify.tmp"
+            state: absent
+
+        - name: Create Vivify staging directory
+          ansible.builtin.file:
+            path: "/home/{{ username }}/.local/share/vivify.tmp/extracted"
+            state: directory
+            mode: "0755"
+
+        - name: Download latest Vivify release archive
+          ansible.builtin.get_url:
+            url: "{{ vivify_linux_asset.browser_download_url }}"
+            dest: "/home/{{ username }}/.local/share/vivify.tmp/{{ vivify_linux_asset_name }}"
+            checksum: "{{ vivify_linux_asset.digest | default(omit, true) }}"
+            mode: "0644"
+
+        - name: Extract Vivify release archive
+          ansible.builtin.unarchive:
+            src: "/home/{{ username }}/.local/share/vivify.tmp/{{ vivify_linux_asset_name }}"
+            dest: "/home/{{ username }}/.local/share/vivify.tmp/extracted"
+            remote_src: true
+            extra_opts:
+              - --strip-components=1
+
+        - name: Remove previous Vivify installation
+          ansible.builtin.file:
+            path: "/home/{{ username }}/.local/share/vivify"
+            state: absent
+
+        - name: Create Vivify installation directory
+          ansible.builtin.file:
+            path: "/home/{{ username }}/.local/share/vivify"
+            state: directory
+            mode: "0755"
+
+        - name: Install Vivify executables
+          ansible.builtin.copy:
+            src: "/home/{{ username }}/.local/share/vivify.tmp/extracted/{{ item }}"
+            dest: "/home/{{ username }}/.local/share/vivify/{{ item }}"
+            remote_src: true
+            mode: "0755"
+          loop:
+            - viv
+            - vivify-server
+
+        - name: Record installed Vivify version
+          ansible.builtin.copy:
+            dest: "/home/{{ username }}/.local/share/vivify/.version"
+            content: "{{ vivify_latest_tag }}\n"
+            mode: "0644"
+      always:
+        - name: Clean up Vivify staging directory
+          ansible.builtin.file:
+            path: "/home/{{ username }}/.local/share/vivify.tmp"
+            state: absent
+
+    - name: Link Vivify executables into user PATH
+      ansible.builtin.file:
+        src: "/home/{{ username }}/.local/share/vivify/{{ item }}"
+        dest: "/home/{{ username }}/.local/bin/{{ item }}"
+        state: link
+        force: true
+      loop:
+        - viv
+        - vivify-server

@@ -4,3 +4,6 @@ antigravity_app_release: "2.35.2-4585983447007232"
 antigravity_app_platforms:
   x86_64: linux-x64
   aarch64: linux-arm
+
+vivify_release_api_url: "https://api.github.com/repos/jannis-baum/Vivify/releases/latest"
+vivify_linux_asset_name: "vivify-linux.tar.gz"
