@@ -30,6 +30,7 @@
         - .local/bin
         - .local/share/antigravity-app
         - .local/share/applications
+        - .local/share/icons/hicolor/512x512/apps
 
     # Google distributes the desktop app as a tarball; its install script is CLI-only.
     - name: Install Antigravity desktop from the official archive
@@ -47,6 +48,27 @@
         dest: "/home/{{ username }}/.local/bin/antigravity"
         state: link
 
+    - name: Extract Antigravity application icon from app.asar
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json, struct
+            asar = "/home/{{ username }}/.local/share/antigravity-app/resources/app.asar"
+            dest = "/home/{{ username }}/.local/share/icons/hicolor/512x512/apps/antigravity.png"
+            with open(asar, "rb") as f:
+                _, header_size = struct.unpack("<II", f.read(8))
+                _, hlen = struct.unpack("<II", f.read(8))
+                header = json.loads(f.read(hlen).decode("utf-8"))
+                info = header["files"]["icon.png"]
+                f.seek(8 + header_size + int(info["offset"]))
+                data = f.read(int(info["size"]))
+            with open(dest, "wb") as out:
+                out.write(data)
+      args:
+        creates: "/home/{{ username }}/.local/share/icons/hicolor/512x512/apps/antigravity.png"
+
     - name: Add Antigravity to the application launcher
       ansible.builtin.copy:
         dest: "/home/{{ username }}/.local/share/applications/antigravity.desktop"
@@ -57,6 +79,8 @@
           Name=Antigravity
           Comment=Google Antigravity desktop app
           Exec="/home/{{ username }}/.local/bin/antigravity" %U
+          Icon=antigravity
+          StartupWMClass=antigravity
           Terminal=false
           Categories=Development;
 
