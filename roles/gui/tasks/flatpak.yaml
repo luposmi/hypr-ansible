@@ -1,7 +1,26 @@
 ---
+- name: Configure flatpak remotes on System
+  become: true
+  community.general.flatpak_remote:
+    name: "{{ item.name }}"
+    flatpakrepo_url: "{{ item.url }}"
+    state: present
+    method: system
+  loop: "{{ flatpak_remotes }}"
+
 - name: Install flatpak packages on System
   become: true
   community.general.flatpak:
     name: "{{ flatpak_packages }}"
+    remote: flathub
     state: present
     method: system
+
+- name: Install flatpak packages from custom remotes on System
+  become: true
+  community.general.flatpak:
+    name: "{{ item.name }}"
+    remote: "{{ item.remote }}"
+    state: present
+    method: system
+  loop: "{{ flatpak_remote_packages }}"

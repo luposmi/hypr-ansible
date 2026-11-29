@@ -58,6 +58,9 @@ packages:
   - hyprpicker
   - hyprsunset
   - xdg-user-dirs
+  - xdg-utils
+  - udisks2
+  - gvfs
   - libqalculate
   # applications
   - rofi-wayland
@@ -82,6 +85,12 @@ packages:
   - texlive-meta
   - zathura
 
+flatpak_remotes:
+  - name: flathub
+    url: https://dl.flathub.org/repo/flathub.flatpakrepo
+  - name: hyprfm
+    url: https://flatpak.hyprfm.soyebjim.me/hyprfm.flatpakrepo
+
 flatpak_packages:
   - com.discordapp.Discord
   - com.github.xournalpp.xournalpp
@@ -99,6 +108,10 @@ flatpak_packages:
   - org.signal.Signal
   - org.yuzu_emu.yuzu
   - net.ankiweb.Anki
+
+flatpak_remote_packages:
+  - remote: hyprfm
+    name: io.github.soyeb_jim285.HyprFM
 
 dependencies:
   - gsound

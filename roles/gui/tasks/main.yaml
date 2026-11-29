@@ -15,7 +15,13 @@
     state: present
 
 - name: Manage flatpak packages
-  include_tasks: flatpak.yaml
+  include_tasks:
+    file: flatpak.yaml
+    apply:
+      tags:
+        - flatpak
+  tags:
+    - flatpak
 
 - name: create custom keymap
   include_tasks: keymap.yaml
