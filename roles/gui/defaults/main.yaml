@@ -54,6 +54,8 @@ packages:
   - jq
   - bc
   - upower
+  - power-profiles-daemon
+  - keyd
   - imagemagick
   - hyprpicker
   - hyprsunset

@@ -58,3 +58,47 @@
     name: bluetooth
     enabled: true
 
+- name: start power-profiles-daemon service
+  become: true
+  service:
+    name: power-profiles-daemon
+    enabled: true
+    state: started
+  tags:
+    - services
+
+- name: Ensure keyd config directory exists
+  become: true
+  file:
+    path: /etc/keyd
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  tags:
+    - keyd
+    - services
+
+- name: Copy keyd config to swap Esc and Caps Lock
+  become: true
+  copy:
+    src: files/keyd/default.conf
+    dest: /etc/keyd/default.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart keyd
+  tags:
+    - keyd
+    - services
+
+- name: start keyd service
+  become: true
+  service:
+    name: keyd
+    enabled: true
+    state: started
+  tags:
+    - keyd
+    - services
+

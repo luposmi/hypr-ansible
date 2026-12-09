@@ -1,0 +1,6 @@
+---
+- name: restart keyd
+  become: true
+  service:
+    name: keyd
+    state: restarted
