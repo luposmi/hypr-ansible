@@ -13,6 +13,8 @@
   pacman:
     name: "{{ packages }}"
     state: present
+  tags:
+    - packages
 
 - name: Manage flatpak packages
   include_tasks:

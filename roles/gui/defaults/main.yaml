@@ -62,6 +62,8 @@ packages:
   - udisks2
   - gvfs
   - libqalculate
+  - python-icalendar
+  - python-recurring-ical-events
   # applications
   - rofi-wayland
   - rofimoji
