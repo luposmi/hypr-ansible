@@ -50,19 +50,72 @@
     - Programs
     - repos
 
+- name: Check if chezmoi config repo exists
+  become: true
+  become_user: "{{ username }}"
+  ansible.builtin.stat:
+    path: "/home/{{ username }}/.local/share/chezmoi/.git"
+  register: chezmoi_git_dir
+  tags:
+    - chezmoi
+
 - name: Clone config repo
   become: true
   become_user: "{{ username }}"
   ansible.builtin.git:
     repo: "{{ chezmoi_repo }}"
-    dest: /home/{{ username }}/.local/share/chezmoi
-  register: chezmoi_git_result
+    dest: "/home/{{ username }}/.local/share/chezmoi"
+  register: chezmoi_clone_result
+  when: not chezmoi_git_dir.stat.exists
+  tags:
+    - chezmoi
+
+- name: Check chezmoi repo for uncommitted changes
+  become: true
+  become_user: "{{ username }}"
+  ansible.builtin.command: git -C "/home/{{ username }}/.local/share/chezmoi" status --porcelain
+  register: chezmoi_git_status
+  changed_when: false
+  when: chezmoi_git_dir.stat.exists
+  tags:
+    - chezmoi
+
+- name: Update config repo (fast-forward only when clean, preserving remote URL)
+  become: true
+  become_user: "{{ username }}"
+  ansible.builtin.shell: |
+    set -euo pipefail
+    repo="/home/{{ username }}/.local/share/chezmoi"
+    if ! git -C "$repo" rev-parse --abbrev-ref --symbolic-full-name @{u} >/dev/null 2>&1; then
+      echo "no-upstream"
+      exit 0
+    fi
+    before="$(git -C "$repo" rev-parse HEAD)"
+    git -C "$repo" pull --ff-only
+    after="$(git -C "$repo" rev-parse HEAD)"
+    if [ "$before" != "$after" ]; then
+      echo "updated"
+    fi
+  args:
+    executable: /bin/bash
+  environment:
+    GIT_TERMINAL_PROMPT: "0"
+    GIT_SSH_COMMAND: "ssh -o BatchMode=yes"
+  register: chezmoi_pull_result
+  changed_when: "'updated' in chezmoi_pull_result.stdout_lines"
+  when:
+    - chezmoi_git_dir.stat.exists
+    - (chezmoi_git_status.stdout | trim | length) == 0
+  tags:
+    - chezmoi
 
 - name: Apply config with chezmoi
   become: true
   become_user: "{{ username }}"
   command: chezmoi apply
-  when: chezmoi_git_result.changed
+  when: (chezmoi_clone_result is changed) or (chezmoi_pull_result is changed)
+  tags:
+    - chezmoi
 
 - name: link chezmoi to home dir
   become: true
