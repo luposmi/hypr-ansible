@@ -4,6 +4,15 @@
 # "Blowfish encryption" and leave the password empty, so it opens without a
 # prompt (greetd logs in automatically, so PAM cannot unlock it).
 
+- name: Create the local D-Bus session service directory
+  become: true
+  file:
+    path: /usr/local/share/dbus-1/services
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Start KWallet's Secret Service on demand via D-Bus
   become: true
   copy:
