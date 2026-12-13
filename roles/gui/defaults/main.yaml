@@ -1,4 +1,7 @@
 ---
+# The user whose desktop is configured (KWallet settings)
+desktop_user: main
+
 packages:
   - greetd
   - greetd-tuigreet
@@ -47,6 +50,7 @@ packages:
   - qt6-websockets # Home Assistant widget (QtWebSockets)
   - kirigami
   - kdialog
+  - kwallet # Secret Service (keyring) for the shell and secret-tool, see tasks/keyring.yaml
   - syntax-highlighting
   - ttf-material-symbols-variable
   - ttf-jetbrains-mono-nerd

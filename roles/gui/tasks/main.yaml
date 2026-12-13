@@ -28,6 +28,15 @@
 - name: create custom keymap
   include_tasks: keymap.yaml
 
+- name: Set up KWallet as the keyring
+  include_tasks:
+    file: keyring.yaml
+    apply:
+      tags:
+        - keyring
+  tags:
+    - keyring
+
 - name: Copy greetd config
   become: true
   copy:

@@ -1,0 +1,33 @@
+---
+# KWallet as the Secret Service (org.freedesktop.secrets) outside Plasma.
+# The wallet itself is created on first use: KWallet shows a dialog, choose
+# "Blowfish encryption" and leave the password empty, so it opens without a
+# prompt (greetd logs in automatically, so PAM cannot unlock it).
+
+- name: Start KWallet's Secret Service on demand via D-Bus
+  become: true
+  copy:
+    src: files/dbus/org.freedesktop.secrets.service
+    dest: /usr/local/share/dbus-1/services/org.freedesktop.secrets.service
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Configure KWallet for {{ desktop_user }}
+  become: true
+  become_user: "{{ desktop_user }}"
+  community.general.ini_file:
+    path: "/home/{{ desktop_user }}/.config/kwalletrc"
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    no_extra_spaces: true
+    mode: "0600"
+  loop:
+    - { section: Wallet, option: Enabled, value: "true" }
+    - { section: Wallet, option: First Use, value: "false" }
+    - { section: Wallet, option: Default Wallet, value: Default keyring }
+    - { section: Wallet, option: Prompt on Open, value: "false" }
+    - { section: Wallet, option: Leave Open, value: "true" }
+    - { section: Wallet, option: Close When Idle, value: "false" }
+    - { section: org.freedesktop.secrets, option: apiEnabled, value: "true" }
