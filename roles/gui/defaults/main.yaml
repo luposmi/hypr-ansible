@@ -106,6 +106,7 @@ flatpak_packages:
   - com.obsproject.Studio
   - com.valvesoftware.Steam
   - md.obsidian.Obsidian
+  - me.proton.Mail
   - info.beyondallreason.bar
   - org.blender.Blender
   - org.godotengine.Godot
