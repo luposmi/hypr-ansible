@@ -44,6 +44,7 @@ packages:
   - qt6-translations
   - qt6-virtualkeyboard
   - qt6-wayland
+  - qt6-websockets # Home Assistant widget (QtWebSockets)
   - kirigami
   - kdialog
   - syntax-highlighting
