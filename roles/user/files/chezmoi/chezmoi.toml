@@ -1,0 +1,5 @@
+encryption = "age"
+[age]
+useBuiltin = true
+identity = "~/.config/chezmoi/key.txt"
+recipient = "age1sf7fzj06dg898xj0fe2nehfwfvpjzfq8y4gjhsh08kn008mt0fsq3t586z"

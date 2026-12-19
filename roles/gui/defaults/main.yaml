@@ -14,6 +14,7 @@ packages:
   - mpd  # todo: start/ enable daemon
   - playerctl
   - brightnessctl
+  - ddcutil # brightness of external monitors
   - grim # grim and slurp for screenshot
   - slurp
   - atuin
@@ -57,6 +58,8 @@ packages:
   - matugen
   - cliphist
   - jq
+  - libnotify # notify-send
+  - task # Taskwarrior popup
   - bc
   - upower
   - power-profiles-daemon
@@ -79,6 +82,7 @@ packages:
   - alacritty
   - zellij
   - firefox
+  - chromium # Home Assistant app window
   - syncthing
   # fonts
   - gnu-free-fonts
@@ -107,6 +111,7 @@ flatpak_packages:
   - com.valvesoftware.Steam
   - md.obsidian.Obsidian
   - me.proton.Mail
+  - im.riot.Riot
   - info.beyondallreason.bar
   - org.blender.Blender
   - org.godotengine.Godot

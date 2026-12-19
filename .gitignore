@@ -1,1 +1,3 @@
 hosts.yaml
+# The age key for the dotfiles (vault-encrypted), see the README
+roles/user/files/chezmoi/key.txt

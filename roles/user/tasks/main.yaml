@@ -10,7 +10,7 @@
   user:
     name: "{{ username }}"
     state: present
-    uid: "{{ uid }}"
+    uid: "{{ uid | default(omit) }}" # only set it for new users: changing it breaks file ownership
     groups: wheel, {{ username }}
     update_password: "on_create"
     password_lock: false
@@ -50,6 +50,39 @@
     - Programs
     - repos
 
+- name: Create the chezmoi config directories
+  become: true
+  file:
+    path: "/home/{{ username }}/{{ item }}"
+    state: directory
+    owner: "{{ username }}"
+    group: "{{ username }}"
+  loop:
+    - .config
+    - .config/chezmoi
+    - .local
+    - .local/share
+    - .local/state
+  tags:
+    - chezmoi
+
+# key.txt is the age key for the encrypted dotfiles, itself encrypted with ansible-vault
+- name: Copy the chezmoi config and age key
+  become: true
+  copy:
+    src: "files/chezmoi/{{ item }}"
+    dest: "/home/{{ username }}/.config/chezmoi/{{ item }}"
+    owner: "{{ username }}"
+    group: "{{ username }}"
+    mode: "0600"
+    backup: true
+  loop:
+    - chezmoi.toml
+    - key.txt
+  no_log: true
+  tags:
+    - chezmoi
+
 - name: Check if chezmoi config repo exists
   become: true
   become_user: "{{ username }}"
@@ -59,13 +92,16 @@
   tags:
     - chezmoi
 
+# The marker survives a failed apply, so the next run tries again
 - name: Clone config repo
   become: true
   become_user: "{{ username }}"
-  ansible.builtin.git:
-    repo: "{{ chezmoi_repo }}"
-    dest: "/home/{{ username }}/.local/share/chezmoi"
-  register: chezmoi_clone_result
+  ansible.builtin.shell: |
+    set -euo pipefail
+    touch "/home/{{ username }}/.local/state/chezmoi-apply-pending"
+    git clone --branch "{{ chezmoi_branch }}" "{{ chezmoi_repo }}" "/home/{{ username }}/.local/share/chezmoi"
+  args:
+    executable: /bin/bash
   when: not chezmoi_git_dir.stat.exists
   tags:
     - chezmoi
@@ -73,9 +109,19 @@
 - name: Check chezmoi repo for uncommitted changes
   become: true
   become_user: "{{ username }}"
-  ansible.builtin.command: git -C "/home/{{ username }}/.local/share/chezmoi" status --porcelain
+  ansible.builtin.command: git -C "/home/{{ username }}/.local/share/chezmoi" status --porcelain --branch
   register: chezmoi_git_status
   changed_when: false
+  when: chezmoi_git_dir.stat.exists
+  tags:
+    - chezmoi
+
+- name: Stop if uncommitted changes keep the config repo on another branch
+  ansible.builtin.assert:
+    that: >-
+      chezmoi_git_status.stdout_lines | length == 1
+      or chezmoi_git_status.stdout_lines[0] is match('## ' ~ (chezmoi_branch | regex_escape) ~ '(\.\.\.|$)')
+    fail_msg: "~/.local/share/chezmoi has uncommitted changes and is not on {{ chezmoi_branch }}. Commit or stash them first."
   when: chezmoi_git_dir.stat.exists
   tags:
     - chezmoi
@@ -86,14 +132,18 @@
   ansible.builtin.shell: |
     set -euo pipefail
     repo="/home/{{ username }}/.local/share/chezmoi"
-    if ! git -C "$repo" rev-parse --abbrev-ref --symbolic-full-name @{u} >/dev/null 2>&1; then
-      echo "no-upstream"
-      exit 0
-    fi
+    branch="{{ chezmoi_branch }}"
     before="$(git -C "$repo" rev-parse HEAD)"
-    git -C "$repo" pull --ff-only
+    git -C "$repo" fetch origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+    if git -C "$repo" show-ref --verify --quiet "refs/heads/$branch"; then
+      git -C "$repo" switch "$branch"
+    else
+      git -C "$repo" switch --create "$branch" "refs/remotes/origin/$branch"
+    fi
+    git -C "$repo" merge --ff-only "refs/remotes/origin/$branch"
     after="$(git -C "$repo" rev-parse HEAD)"
     if [ "$before" != "$after" ]; then
+      touch "/home/{{ username }}/.local/state/chezmoi-apply-pending"
       echo "updated"
     fi
   args:
@@ -105,15 +155,25 @@
   changed_when: "'updated' in chezmoi_pull_result.stdout_lines"
   when:
     - chezmoi_git_dir.stat.exists
-    - (chezmoi_git_status.stdout | trim | length) == 0
+    - chezmoi_git_status.stdout_lines | length == 1
+  tags:
+    - chezmoi
+
+- name: Check for config changes to apply
+  become: true
+  become_user: "{{ username }}"
+  ansible.builtin.stat:
+    path: "/home/{{ username }}/.local/state/chezmoi-apply-pending"
+  register: chezmoi_apply_pending
   tags:
     - chezmoi
 
 - name: Apply config with chezmoi
   become: true
   become_user: "{{ username }}"
-  command: chezmoi apply
-  when: (chezmoi_clone_result is changed) or (chezmoi_pull_result is changed)
+  ansible.builtin.shell: |
+    chezmoi apply && rm "/home/{{ username }}/.local/state/chezmoi-apply-pending"
+  when: chezmoi_apply_pending.stat.exists
   tags:
     - chezmoi
 

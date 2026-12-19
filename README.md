@@ -11,3 +11,23 @@ If you want to use this playbook, note that it
     - user should be different from gui user, e.g., ansible and needs to have sudo priviliges
 - install python on client
 - disconnect from gui user on client
+- add the dotfiles key (see below)
+
+# Dotfiles key
+The dotfiles contain secrets encrypted with an age key. The playbook installs that key from
+`roles/user/files/chezmoi/key.txt`, which is not in git, so add it once on each computer you run the
+playbook from. Without it, the playbook stops at "Copy the chezmoi config and age key".
+
+On a computer that already has the dotfiles, encrypt the key with the same vault password as the other
+vault files (run this in the repo folder):
+
+```
+ansible-vault encrypt --output roles/user/files/chezmoi/key.txt ~/.config/chezmoi/key.txt
+```
+
+Then copy `roles/user/files/chezmoi/key.txt` to the same path in the repo on the other computer, for
+example with `scp` or a USB stick. To check it there, this should print `AGE-SECRET-KEY`:
+
+```
+ansible-vault view roles/user/files/chezmoi/key.txt | grep -o AGE-SECRET-KEY
+```

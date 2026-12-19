@@ -1,5 +1,6 @@
 ---
 chezmoi_repo: "https://github.com/luposmi/dotfiles"
+chezmoi_branch: quickshell
 
 # Release identifier from https://antigravity.google/download.
 antigravity_app_release: "2.35.2-4585983447007232"

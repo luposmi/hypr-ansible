@@ -9,7 +9,6 @@
     vars:
       username: main
       towheel: true
-      uid: 1005
       chezmoi_repo: "https://github.com/luposmi/dotfiles"
 
   roles: 
