@@ -65,4 +65,5 @@ dev_packages:
 
 wireless_packages:
   - networkmanager
+  - networkmanager-vpn-plugin-openvpn # OpenVPN profiles (FZI, KIT) in NetworkManager, toggled from the shell (no GTK dialog)
   - wpa_supplicant
