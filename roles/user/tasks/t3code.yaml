@@ -1,0 +1,181 @@
+---
+# T3 Code ships its Linux desktop app as an AppImage. Running an AppImage needs
+# fuse2, so it is unpacked instead; the playbook then updates it on each run
+# (the app's own updater only works inside a running AppImage).
+- name: Install or update T3 Code as {{ username }}
+  become: true
+  become_user: "{{ username }}"
+  environment:
+    HOME: "/home/{{ username }}"
+  vars:
+    t3code_dir: "/home/{{ username }}/.local/share/t3code"
+    t3code_staging: "/home/{{ username }}/.local/share/t3code.tmp"
+  block:
+    - name: Check T3 Code platform support
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.architecture in t3code_appimage_assets
+        fail_msg: "T3 Code's desktop app requires x86_64 or aarch64 Linux."
+
+    - name: Create T3 Code user directories
+      ansible.builtin.file:
+        path: "/home/{{ username }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - .local/bin
+        - .local/share
+        - .local/share/applications
+
+    - name: Fetch latest T3 Code release metadata
+      ansible.builtin.uri:
+        url: "{{ t3code_release_api_url }}"
+        return_content: true
+        headers:
+          Accept: application/vnd.github+json
+      register: t3code_latest_release
+      check_mode: false
+
+    - name: Parse latest T3 Code release metadata
+      ansible.builtin.set_fact:
+        t3code_latest_tag: "{{ t3code_latest_release.json.tag_name | default('') }}"
+        t3code_asset: >-
+          {{
+            t3code_latest_release.json.assets | default([])
+            | selectattr('name', 'equalto', t3code_appimage_assets[ansible_facts.architecture])
+            | list
+            | first
+            | default({})
+          }}
+
+    - name: Validate latest T3 Code release asset
+      ansible.builtin.assert:
+        that:
+          - t3code_latest_tag | length > 0
+          - t3code_asset.browser_download_url is defined
+          - t3code_asset.digest is defined
+        fail_msg: "Could not find {{ t3code_appimage_assets[ansible_facts.architecture] }} with a checksum in the latest T3 Code GitHub release."
+
+    - name: Check installed T3 Code files
+      ansible.builtin.stat:
+        path: "{{ t3code_dir }}/{{ item }}"
+      register: t3code_installed_files
+      loop:
+        - .version
+        - AppRun
+
+    - name: Read installed T3 Code version
+      ansible.builtin.slurp:
+        src: "{{ t3code_dir }}/.version"
+      register: t3code_version_file
+      when: t3code_installed_files.results[0].stat.exists
+
+    - name: Determine whether T3 Code needs to be installed or updated
+      ansible.builtin.set_fact:
+        t3code_needs_update: >-
+          {{
+            (t3code_installed_files.results | rejectattr('stat.exists') | list | length > 0)
+            or (
+              (
+                (t3code_version_file.content | b64decode | trim)
+                if (t3code_version_file is defined and t3code_version_file.content is defined)
+                else ''
+              ) != t3code_latest_tag
+            )
+          }}
+
+    - name: Download and install latest T3 Code release
+      when: t3code_needs_update | bool
+      block:
+        - name: Remove stale T3 Code staging directory
+          ansible.builtin.file:
+            path: "{{ t3code_staging }}"
+            state: absent
+
+        - name: Create T3 Code staging directory
+          ansible.builtin.file:
+            path: "{{ t3code_staging }}"
+            state: directory
+            mode: "0755"
+
+        - name: Download latest T3 Code AppImage
+          ansible.builtin.get_url:
+            url: "{{ t3code_asset.browser_download_url }}"
+            dest: "{{ t3code_staging }}/T3-Code.AppImage"
+            checksum: "{{ t3code_asset.digest }}"
+            mode: "0755"
+
+        # The AppImage runtime unpacks itself without FUSE; this writes squashfs-root.
+        - name: Unpack T3 Code AppImage
+          ansible.builtin.command:
+            argv:
+              - "{{ t3code_staging }}/T3-Code.AppImage"
+              - --appimage-extract
+            chdir: "{{ t3code_staging }}"
+          changed_when: true
+
+        - name: Check unpacked T3 Code app
+          ansible.builtin.stat:
+            path: "{{ t3code_staging }}/squashfs-root/AppRun"
+          register: t3code_unpacked
+
+        - name: Validate unpacked T3 Code app
+          ansible.builtin.assert:
+            that:
+              - t3code_unpacked.stat.exists
+            fail_msg: "The T3 Code AppImage did not unpack to squashfs-root/AppRun."
+
+        - name: Record T3 Code version in the unpacked app
+          ansible.builtin.copy:
+            dest: "{{ t3code_staging }}/squashfs-root/.version"
+            content: "{{ t3code_latest_tag }}\n"
+            mode: "0644"
+
+        - name: Remove previous T3 Code installation
+          ansible.builtin.file:
+            path: "{{ t3code_dir }}"
+            state: absent
+
+        - name: Move unpacked T3 Code into place
+          ansible.builtin.command:
+            argv:
+              - mv
+              - "{{ t3code_staging }}/squashfs-root"
+              - "{{ t3code_dir }}"
+          changed_when: true
+      always:
+        - name: Clean up T3 Code staging directory
+          ansible.builtin.file:
+            path: "{{ t3code_staging }}"
+            state: absent
+
+    - name: Link the T3 Code executable
+      ansible.builtin.file:
+        src: "{{ t3code_dir }}/AppRun"
+        dest: "/home/{{ username }}/.local/bin/t3code"
+        state: link
+        force: true
+
+    - name: Install T3 Code icons
+      ansible.builtin.copy:
+        src: "{{ t3code_dir }}/usr/share/icons/hicolor/"
+        dest: "/home/{{ username }}/.local/share/icons/hicolor/"
+        remote_src: true
+        mode: "0644"
+        directory_mode: "0755"
+
+    - name: Add T3 Code to the application launcher
+      ansible.builtin.copy:
+        dest: "/home/{{ username }}/.local/share/applications/t3code.desktop"
+        mode: "0644"
+        content: |
+          [Desktop Entry]
+          Type=Application
+          Name=T3 Code
+          Comment=Desktop app for coding agents
+          Exec="/home/{{ username }}/.local/bin/t3code" %U
+          Icon=t3code
+          StartupWMClass=com.t3tools.T3Code
+          MimeType=x-scheme-handler/t3code;
+          Terminal=false
+          Categories=Development;

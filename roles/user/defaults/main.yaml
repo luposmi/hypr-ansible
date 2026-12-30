@@ -10,3 +10,8 @@ antigravity_app_platforms:
 
 vivify_release_api_url: "https://api.github.com/repos/jannis-baum/Vivify/releases/latest"
 vivify_linux_asset_name: "vivify-linux.tar.gz"
+
+t3code_release_api_url: "https://api.github.com/repos/pingdotgg/t3code/releases/latest"
+t3code_appimage_assets:
+  x86_64: T3-Code-x86_64.AppImage
+  aarch64: T3-Code-arm64.AppImage
