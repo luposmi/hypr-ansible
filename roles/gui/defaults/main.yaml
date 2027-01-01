@@ -74,6 +74,9 @@ packages:
   - libqalculate
   - python-icalendar
   - python-recurring-ical-events
+  - mpv # needed for bogoShell music player
+  - mpv-mpris # needed for bogoShell music player
+  - python-ytmusicapi # needed for bogoShell music player
   # applications
   - rofi-wayland
   - rofimoji

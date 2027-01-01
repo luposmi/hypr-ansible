@@ -1,0 +1,216 @@
+---
+# Installs the Rust BgUtils PO token provider and its yt-dlp plugin from
+# upstream GitHub releases (no AUR package), needed for fast anonymous Opus
+# streaming in the bogoShell music player.
+- name: Install or update bgutil-pot for {{ username }}
+  become: true
+  become_user: "{{ username }}"
+  environment:
+    HOME: "/home/{{ username }}"
+  vars:
+    bgutil_pot_dir: "/home/{{ username }}/.local/share/bgutil-pot"
+    bgutil_pot_staging: "/home/{{ username }}/.local/share/bgutil-pot.tmp"
+    bgutil_pot_plugin_dir: "/home/{{ username }}/.config/yt-dlp/plugins/bgutil-ytdlp-pot-provider"
+  block:
+    - name: Check bgutil-pot platform support
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.architecture in bgutil_pot_binary_assets
+        fail_msg: "Prebuilt bgutil-pot Linux releases require x86_64 or aarch64 Linux."
+
+    - name: Create bgutil-pot user directories
+      ansible.builtin.file:
+        path: "/home/{{ username }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - .local/bin
+        - .local/share
+        - .config/yt-dlp/plugins
+        - .config/systemd/user
+
+    - name: Fetch latest bgutil-pot release metadata
+      ansible.builtin.uri:
+        url: "{{ bgutil_pot_release_api_url }}"
+        return_content: true
+        headers:
+          Accept: application/vnd.github+json
+      register: bgutil_pot_latest_release
+      check_mode: false
+
+    - name: Parse latest bgutil-pot release metadata
+      ansible.builtin.set_fact:
+        bgutil_pot_latest_tag: "{{ bgutil_pot_latest_release.json.tag_name | default('') }}"
+        bgutil_pot_binary_asset: >-
+          {{
+            bgutil_pot_latest_release.json.assets | default([])
+            | selectattr('name', 'equalto', bgutil_pot_binary_assets[ansible_facts.architecture])
+            | list
+            | first
+            | default({})
+          }}
+        bgutil_pot_plugin_asset: >-
+          {{
+            bgutil_pot_latest_release.json.assets | default([])
+            | selectattr('name', 'equalto', bgutil_pot_plugin_asset_name)
+            | list
+            | first
+            | default({})
+          }}
+
+    - name: Validate latest bgutil-pot release assets
+      ansible.builtin.assert:
+        that:
+          - bgutil_pot_latest_tag | length > 0
+          - bgutil_pot_binary_asset.browser_download_url is defined
+          - bgutil_pot_binary_asset.digest is defined
+          - bgutil_pot_plugin_asset.browser_download_url is defined
+          - bgutil_pot_plugin_asset.digest is defined
+        fail_msg: "Could not find required bgutil-pot binary/plugin assets with checksums in the latest GitHub release."
+
+    - name: Check installed bgutil-pot files
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      register: bgutil_pot_installed_files
+      loop:
+        - "{{ bgutil_pot_dir }}/.version"
+        - "{{ bgutil_pot_dir }}/bgutil-pot"
+        - "{{ bgutil_pot_plugin_dir }}/yt_dlp_plugins/extractor/getpot_bgutil_http.py"
+
+    - name: Read installed bgutil-pot version
+      ansible.builtin.slurp:
+        src: "{{ bgutil_pot_dir }}/.version"
+      register: bgutil_pot_version_file
+      when: bgutil_pot_installed_files.results[0].stat.exists
+
+    - name: Determine whether bgutil-pot needs to be installed or updated
+      ansible.builtin.set_fact:
+        bgutil_pot_needs_update: >-
+          {{
+            (bgutil_pot_installed_files.results | rejectattr('stat.exists') | list | length > 0)
+            or (
+              (
+                (bgutil_pot_version_file.content | b64decode | trim)
+                if (bgutil_pot_version_file is defined and bgutil_pot_version_file.content is defined)
+                else ''
+              ) != bgutil_pot_latest_tag
+            )
+          }}
+
+    - name: Download and install latest bgutil-pot release
+      when: bgutil_pot_needs_update | bool
+      block:
+        - name: Remove stale bgutil-pot staging directory
+          ansible.builtin.file:
+            path: "{{ bgutil_pot_staging }}"
+            state: absent
+
+        - name: Create bgutil-pot staging directory
+          ansible.builtin.file:
+            path: "{{ bgutil_pot_staging }}/plugin"
+            state: directory
+            mode: "0755"
+
+        - name: Download bgutil-pot binary
+          ansible.builtin.get_url:
+            url: "{{ bgutil_pot_binary_asset.browser_download_url }}"
+            dest: "{{ bgutil_pot_staging }}/bgutil-pot"
+            checksum: "{{ bgutil_pot_binary_asset.digest }}"
+            mode: "0755"
+
+        - name: Download bgutil-pot yt-dlp plugin archive
+          ansible.builtin.get_url:
+            url: "{{ bgutil_pot_plugin_asset.browser_download_url }}"
+            dest: "{{ bgutil_pot_staging }}/{{ bgutil_pot_plugin_asset_name }}"
+            checksum: "{{ bgutil_pot_plugin_asset.digest }}"
+            mode: "0644"
+
+        - name: Extract bgutil-pot yt-dlp plugin archive
+          ansible.builtin.command:
+            argv:
+              - python3
+              - -m
+              - zipfile
+              - -e
+              - "{{ bgutil_pot_staging }}/{{ bgutil_pot_plugin_asset_name }}"
+              - "{{ bgutil_pot_staging }}/plugin"
+          changed_when: true
+
+        - name: Create bgutil-pot installation directory
+          ansible.builtin.file:
+            path: "{{ bgutil_pot_dir }}"
+            state: directory
+            mode: "0755"
+
+        - name: Install bgutil-pot binary
+          ansible.builtin.copy:
+            src: "{{ bgutil_pot_staging }}/bgutil-pot"
+            dest: "{{ bgutil_pot_dir }}/bgutil-pot"
+            remote_src: true
+            mode: "0755"
+
+        - name: Remove previous bgutil-pot yt-dlp plugin
+          ansible.builtin.file:
+            path: "{{ bgutil_pot_plugin_dir }}"
+            state: absent
+
+        - name: Install bgutil-pot yt-dlp plugin
+          ansible.builtin.copy:
+            src: "{{ bgutil_pot_staging }}/plugin/"
+            dest: "{{ bgutil_pot_plugin_dir }}/"
+            remote_src: true
+            mode: "0644"
+            directory_mode: "0755"
+
+        - name: Record installed bgutil-pot version
+          ansible.builtin.copy:
+            dest: "{{ bgutil_pot_dir }}/.version"
+            content: "{{ bgutil_pot_latest_tag }}\n"
+            mode: "0644"
+      always:
+        - name: Clean up bgutil-pot staging directory
+          ansible.builtin.file:
+            path: "{{ bgutil_pot_staging }}"
+            state: absent
+
+    - name: Link bgutil-pot executable into user PATH
+      ansible.builtin.file:
+        src: "{{ bgutil_pot_dir }}/bgutil-pot"
+        dest: "/home/{{ username }}/.local/bin/bgutil-pot"
+        state: link
+        force: true
+
+    - name: Install bgutil-pot systemd user service
+      ansible.builtin.copy:
+        dest: "/home/{{ username }}/.config/systemd/user/bgutil-pot.service"
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=BgUtils PO Token Provider (for bogoShell music player)
+          After=network-online.target
+          Wants=network-online.target
+
+          [Service]
+          Type=simple
+          ExecStart=/home/{{ username }}/.local/bin/bgutil-pot server --host 127.0.0.1 --port 4416
+          Restart=on-failure
+          RestartSec=5
+
+          [Install]
+          WantedBy=default.target
+      register: bgutil_pot_unit
+
+    - name: Look up {{ username }} UID for user systemd bus
+      ansible.builtin.command: id -u
+      register: bgutil_pot_uid
+      changed_when: false
+
+    - name: Enable and start bgutil-pot user service
+      ansible.builtin.systemd_service:
+        name: bgutil-pot.service
+        daemon_reload: true
+        enabled: true
+        state: "{{ 'restarted' if (bgutil_pot_needs_update | bool or bgutil_pot_unit.changed) else 'started' }}"
+        scope: user
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ bgutil_pot_uid.stdout | trim }}"

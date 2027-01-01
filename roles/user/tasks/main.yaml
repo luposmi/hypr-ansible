@@ -199,6 +199,12 @@
   tags:
     - t3code
 
+- name: Install bgutil-pot PO token provider for the main user (bogoShell music player)
+  import_tasks: bgutil_pot.yaml
+  when: username == mainuser
+  tags:
+    - bgutil_pot
+
 - name: start syncthing
   become: true
   become_user: "{{ username }}"

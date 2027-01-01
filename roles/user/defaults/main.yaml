@@ -15,3 +15,10 @@ t3code_release_api_url: "https://api.github.com/repos/pingdotgg/t3code/releases/
 t3code_appimage_assets:
   x86_64: T3-Code-x86_64.AppImage
   aarch64: T3-Code-arm64.AppImage
+
+# Anonymous YouTube PO token provider for bogoShell music player (yt-dlp)
+bgutil_pot_release_api_url: "https://api.github.com/repos/jim60105/bgutil-ytdlp-pot-provider-rs/releases/latest"
+bgutil_pot_binary_assets:
+  x86_64: bgutil-pot-linux-x86_64
+  aarch64: bgutil-pot-linux-aarch64
+bgutil_pot_plugin_asset_name: "bgutil-ytdlp-pot-provider-rs.zip"
